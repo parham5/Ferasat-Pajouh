@@ -79,9 +79,9 @@ export function LoginForm({ locale }: { locale: Locale }) {
       </Field>
       <Field label={t.auth.password} error={fields.password}>
         {(id) => (
-          <div className="relative">
-            <input id={id} name="password" type={show ? "text" : "password"} className="input pe-24" required autoComplete="current-password" maxLength={200} dir="ltr" />
-            <button type="button" className="absolute inset-y-0 end-1 my-auto inline-flex min-h-9 items-center gap-1 px-2 text-xs font-semibold muted hover:text-orange" onClick={() => setShow((v) => !v)} aria-pressed={show}>
+          <div dir="ltr" className="input flex gap-2 p-0! focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-orange">
+            <input id={id} name="password" type={show ? "text" : "password"} className="min-w-0 flex-1 bg-transparent ps-3 outline-none!" required autoComplete="current-password" maxLength={200} dir="ltr" />
+            <button type="button" dir={locale === "fa" ? "rtl" : "ltr"} className="inline-flex shrink-0 items-center gap-1 px-2 text-xs font-semibold muted hover:text-orange" onClick={() => setShow((v) => !v)} aria-pressed={show}>
               <Icon name="eye" className="size-4" />
               {show ? t.auth.hidePassword : t.auth.showPassword}
             </button>

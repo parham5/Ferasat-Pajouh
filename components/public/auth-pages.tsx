@@ -7,7 +7,7 @@ function AuthLayout({ locale, title, lead, children }: { locale: Locale; title: 
   return (
     <div className="mx-auto grid max-w-5xl gap-0 px-5 py-10 md:px-8 md:py-14 lg:grid-cols-[1fr_1.1fr]">
       <div className="hidden lg:grid"><AuthAside locale={locale} title={title} lead={lead} /></div>
-      <section className="card rounded-s-none p-6 md:p-8" style={{ borderRadius: 0 }}>
+      <section className="card min-w-0 rounded-s-none p-6 md:p-8" style={{ borderRadius: 0 }}>
         {children}
         {process.env.FERASAT_DEMO === "1" && <p className="mt-6 border-t pt-4 text-xs muted rule">{t.footer.demoNotice}</p>}
       </section>
