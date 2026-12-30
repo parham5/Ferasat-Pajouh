@@ -1,0 +1,70 @@
+{
+  "name": "ferasat-pajouh",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Passage of Languages: the bilingual website of Ferasat Pajouh Language Academy",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint app components scripts tests lib content proxy.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "node scripts/e2e.mjs",
+    "db:start": "node scripts/pg-server.mjs start",
+    "db:stop": "node scripts/pg-server.mjs stop",
+    "db:status": "node scripts/pg-server.mjs status",
+    "db:reset": "node scripts/pg-server.mjs reset",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:first-admin": "tsx scripts/first-admin.ts",
+    "db:backup": "node scripts/db-backup.mjs",
+    "db:restore": "node scripts/db-restore.mjs",
+    "db:verify-backup": "node scripts/db-verify-backup.mjs",
+    "worker": "tsx scripts/worker.ts",
+    "assets:textures": "node scripts/fetch-textures.mjs",
+    "assets:plates": "node scripts/render-plates.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/vazirmatn": "^6.0.1",
+    "@prisma/client": "^6.19.1",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/postprocessing": "^3.2.2",
+    "date-fns-jalali": "^4.4.0-2",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "gsap": "^3.15.1",
+    "next": "^16.5.3",
+    "pg": "^8.23.1",
+    "postprocessing": "^6.39.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.182.0",
+    "web-push": "^3.6.7",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.182.0",
+    "prisma": "6.19.1",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
+  }
+}
