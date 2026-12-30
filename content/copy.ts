@@ -633,3 +633,4 @@ export const transcriptCopy = {
 };
 
 export const copySelection = { fa: "کپی خلاصهٔ انتخاب", en: "Copy selection" };
+export const dashboardStudentCount = { fa: "تعداد زبان‌آموزان", en: "Total students" };

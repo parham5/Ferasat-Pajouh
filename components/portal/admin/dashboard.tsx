@@ -1,4 +1,5 @@
 ﻿"use client";
+import { dashboardStudentCount } from "@/content/copy";
 import type { Locale } from "@/content/levels";
 import { useApi } from "@/lib/client/api";
 import { Empty, Icon, StatusBadge } from "@/components/ui/kit";
@@ -20,7 +21,7 @@ export function AdminDashboard({ locale }: { locale: Locale }) {
                 <Icon name="users" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs muted">{T("كل كاربان", "Total users")}</p>
+                <p className="text-xs muted">{dashboardStudentCount[locale]}</p>
                 <p className="display text-2xl leading-tight">{numText(counts.students ?? 0, locale)}</p>
               </div>
             </div>
