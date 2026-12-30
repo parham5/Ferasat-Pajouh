@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: ferasat-staging-web
+    runtime: node
+    branch: main
+    plan: starter
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npx --no-install prisma generate && npm run build
+    startCommand: npm start -- --hostname 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/public/health
+    disk:
+      name: ferasat-uploads
+      mountPath: /var/data/ferasat
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: UPLOAD_DIR
+        value: /var/data/ferasat/uploads
+      - key: FERASAT_SHORT_STREAM
+        value: "1"
+  - type: worker
+    name: ferasat-staging-worker
+    runtime: node
+    branch: main
+    plan: starter
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npx --no-install prisma generate
+    startCommand: npm run worker
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false

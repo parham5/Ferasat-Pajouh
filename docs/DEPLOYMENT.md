@@ -1,10 +1,33 @@
 # Release checklist
 
+## Neon staging · 2026-12-30
+
+Staging has all seven migrations. Do not initialize, reset or seed it. The ignored root file `.env.staging` contains the pooled `DATABASE_URL` and direct `DIRECT_URL`. Keep both private. Next does not automatically select this file. For a local staging smoke check after building, use `node --env-file=.env.staging node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3207` in a shell without existing database overrides. Use read-only checks. Leave the local launcher on its normal environment.
+
+Prisma 6 reads DATABASE_URL from the schema. For future reviewed migrations inject the direct connection as DATABASE_URL for the migration process only. No schema edit is needed. Both endpoints must identify the same branch and database. Do not use a transaction pool for [LISTEN](https://neon.com/docs/connect/connection-pooling).
+
+1. Reserve the canonical Netlify HTTPS origin. Use the Render configuration below from the same revision.
+2. Set Netlify's FERASAT_SERVICE_ORIGIN to the Render HTTPS origin, APP_URL to the canonical site origin on both hosts and pooled DATABASE_URL in Netlify Functions. Keep DIRECT_URL off Netlify. Use the existing build configuration. Verify health, session isolation, authenticated files and live refresh before opening access. The empty database contains no login accounts. Provision an administrator separately only when authorized.
+3. Before any future schema reconciliation, review the two foreign keys documented in PROGRESS.md. Do not use db push to resolve the difference automatically.
+
+## Render staging
+
+After cost and deployment approval, select the repository's [render.yaml](../render.yaml) on main in Render Blueprints. Applying it provisions two paid Starter services and a 1 GB disk. Automatic Git deploys are off. Initial provisioning can still start both processes, including worker writes. Use one instance per service. Confirm the region near Neon before provisioning.
+
+| Service | Build | Start |
+|---|---|---|
+| Web | `npm ci --include=dev && npx --no-install prisma generate && npm run build` | `npm start -- --hostname 0.0.0.0 --port $PORT` |
+| Worker | `npm ci --include=dev && npx --no-install prisma generate` | `npm run worker` |
+
+- Both use `NODE_VERSION=24`, `NODE_ENV=production` and a separately supplied pooled Neon `DATABASE_URL`. Render supplies `PORT` for the web process. Keep dev dependencies installed for Prisma and tsx.
+- Web only requires the unpooled Neon `DIRECT_URL` for LISTEN and `APP_URL` set to the canonical Netlify HTTPS origin without a trailing slash. The blueprint sets `FERASAT_SHORT_STREAM=1` and `UPLOAD_DIR=/var/data/ferasat/uploads` on the disk mounted at `/var/data/ferasat`. Back up this directory separately. The worker needs no disk.
+- Leave `NETLIFY`, `FERASAT_SERVICE_ORIGIN`, seed variables, insecure-cookie overrides and VAPID settings unset on Render. No migration or seed command is part of this blueprint. The health path is `/api/v1/public/health`. The blueprint does not enforce ingress filtering. Configure the restrictions below separately, allowing Render health probes.
+
 ## Netlify with a persistent service
 
 Netlify runs the dynamic Next.js web app and Prisma-backed API with the [Next.js adapter](https://docs.netlify.com/build/frameworks/framework-setup-guides/nextjs/overview/). A second Node process host runs the same revision for file requests and the live stream, plus a supervised background worker. These processes can share one small persistent server. PostgreSQL may run on that server if access, backups and TLS are managed. Netlify Functions have [ephemeral runtimes](https://docs.netlify.com/build/functions/overview/). Local files and a continuous worker cannot depend on a function instance surviving.
 
-1. Prepare an isolated PostgreSQL database for staging. Use the migration procedure below and the first-admin command. Never point a deploy preview at a live database. Skip the demo seed. Configure a limited database connection budget for serverless traffic. The listener needs a session-capable connection.
+1. Use the existing Neon staging database above. Never point a deploy preview at a live database. Skip the demo seed. Configure a limited database connection budget for serverless traffic. The listener needs a session-capable connection.
 2. Deploy this revision on the persistent host with Node 24, `npm ci`, `npx --no-install prisma generate` and `npm run build`. Leave `NETLIFY` and `FERASAT_SERVICE_ORIGIN` unset there. Supervise `npm start` and one `npm run worker` process. Supply private `DATABASE_URL`, absolute durable `UPLOAD_DIR` outside the web root, `FERASAT_SHORT_STREAM=1` and `APP_URL` equal to the canonical Netlify HTTPS origin. Give the worker its own protected environment. Leave VAPID unset until approved.
 3. Give this service a separate HTTPS origin. Limit ingress to the exact paths `/api/live`, `/api/files` and `/api/files/<id>`. Forward cookies, original Origin and request bodies intact, disable buffering and caching, and verify response streaming. The short stream reconnects after 18 seconds to allow for [proxy timeouts](https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/). Do not trust unverified forwarding headers. Keep the service on the same release as the site.
 4. Sign in at [Netlify](https://app.netlify.com/), select the existing project if present or import `parham5/Ferasat-Pajouh` from GitHub once. Use branch `main`, repository root, Node 24 and the checked-in `netlify.toml`. Build with `npx --no-install prisma generate && npm run build` and publish `.next`. Install development dependencies at build time. Do not select static export. Set the project name and confirm its assigned URL before enabling traffic.

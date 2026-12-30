@@ -6,7 +6,8 @@ let ready: Promise<void> | undefined;
 function listen() {
 	if (ready) return ready;
 	const client = new Client({
-		connectionString: process.env.DATABASE_URL,
+		// LISTEN needs a session that survives transaction boundaries.
+		connectionString: process.env.DIRECT_URL || process.env.DATABASE_URL,
 		connectionTimeoutMillis: 5000,
 	});
 	let closed = false;
