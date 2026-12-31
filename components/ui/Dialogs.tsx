@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { COPY } from "@/content/copy";
+import { COPY, registrationCopy } from "@/content/copy";
 import { courseFromId } from "@/content/courses";
 import { LANGUAGES, LEVELS, type Language, type Level, type Locale } from "@/content/levels";
 import { useDesk } from "@/lib/desk";
@@ -184,6 +184,9 @@ function Desk({ locale }: { locale: Locale }) {
               </li>
             ))}
           </ul>
+          <a className="action mt-6" href={locale==="fa"?"/student/requests":"/en/student/requests"}>
+            {registrationCopy.desk[locale]}
+          </a>
           <button
             type="button"
             className="action mt-6"

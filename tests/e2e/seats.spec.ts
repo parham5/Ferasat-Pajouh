@@ -14,10 +14,12 @@ test("one seat admits only one of two concurrent enrollments", async ({
   ).toBeOK();
   const academic = async () =>
     await (await request.get("/api/v1/admin/academic")).json();
-  const { classes, students } = await academic();
+  const { classes, students: roster, enrollments } = await academic();
   const { teacherId, courseId, termId } = classes.find(
     (c: { code: string }) => c.code === "EN-A2-ADULTS-GRP-01",
   );
+  const students=roster.filter((s:{id:string})=>!enrollments.some((e:{studentId:string;status:string;classId:string})=>e.studentId===s.id && e.status==="ACTIVE" && classes.some((c:{id:string;courseId:string})=>c.id===e.classId && c.courseId===courseId)));
+  expect(students.length).toBeGreaterThanOrEqual(2);
   const created = await request.post("/api/v1/admin/classes", {
     headers,
     data: {
@@ -39,7 +41,7 @@ test("one seat admits only one of two concurrent enrollments", async ({
         headers,
         data: {
           studentId: students[i].id,
-          exceptionNote: "Approved demonstration placement",
+          amountRial: 250000, installmentReason: "Two agreed demonstration payments", exceptionNote: "Approved demonstration placement",
         },
       }),
     ),
@@ -74,7 +76,12 @@ test("request approval enforces prerequisites and issues one linked invoice", as
   const data = { action: "APPROVE", createInvoice: true, amountRial: 250000 };
   const blocked = await request.post("/api/v1/" + path, { headers, data });
   expect((await blocked.json()).error).toBe("PREREQUISITE_NOT_MET");
-  const approval = await post(request, path, { ...data, exceptionNote: "Verified placement result" });
+  const issued = await post(request, path, { ...data, exceptionNote: "Verified placement result" });
+  expect(issued.request.status).toBe("AWAITING_PAYMENT");
+  expect(issued.enrollment).toBeUndefined();
+  expect((await request.post("/api/v1/" + path, { headers, data:{action:"INSTALLMENT"} })).status()).toBe(400);
+  const approval=await post(request,path,{action:"INSTALLMENT",installmentReason:"Two agreed demonstration payments"});
+  expect(approval.request.status).toBe("CONFIRMED");
   expect((await request.post("/api/v1/" + path, { headers, data })).status()).toBe(409);
   const { invoices } = await (await request.get("/api/v1/admin/finance")).json();
   expect(invoices.filter((i: { enrollmentId: string }) => i.enrollmentId === approval.enrollment.id))

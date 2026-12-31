@@ -1,6 +1,7 @@
 import { isMeetingLink } from "@/lib/meeting";
 import type {Prisma} from "@prisma/client";
 import { lockClass, reserveSeat } from "./enrollment";
+import { guardRequest, decide, settleRequest } from "./registration";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -386,24 +387,26 @@ route("DELETE", "admin/sessions/:id", {
 route("POST", "admin/classes/:id/enrollments", {
   auth: [...adminOnly],
   handler: async ({ user, params, body, ip }) => {
-    const input = parseWith(z.object({ studentId: z.string().min(1).max(60), exceptionNote: z.string().trim().max(600).optional().or(z.literal("")) }), body);
+    const input = parseWith(z.object({ installmentReason:z.string().trim().min(3).max(600).optional(), amountRial:z.number().int().positive().max(2147483647).optional(), studentId: z.string().min(1).max(60), exceptionNote: z.string().trim().max(600).optional().or(z.literal("")) }), body);
     const cls = await prisma.classGroup.findUnique({ where: { id: params.id }, include: { course: true, _count: { select: { enrollments: { where: { status: "ACTIVE" } } } } } });
     if (!cls) throw new ApiError(404, "CLASS_NOT_FOUND");
     const student = await prisma.user.findFirst({ where: { id: input.studentId, role: "STUDENT" } });
     if (!student) throw new ApiError(404, "STUDENT_NOT_FOUND");
-    const { enrollment, missingPrereqs } = await prisma.$transaction(async (tx) => {
-      const { existing, missingPrereqs } = await reserveSeat(tx, cls, input.studentId, input.exceptionNote);
-      const row = existing
-        ? await tx.enrollment.update({ where: { id: existing.id }, data: { status: "ACTIVE", enrolledAt: new Date(), completedAt: null, exceptionNote: input.exceptionNote || existing.exceptionNote } })
-        : await tx.enrollment.create({ data: { studentId: input.studentId, classId: cls.id, exceptionNote: input.exceptionNote || null } });
-      let convo = await tx.conversation.findUnique({ where: { classId: cls.id } });
-      if (!convo) convo = await tx.conversation.create({ data: { type: "GROUP", classId: cls.id, title: `${cls.course.titleEn} — ${cls.code}`, participants: { create: [{ userId: cls.teacherId }] } } });
-      await tx.conversationParticipant.upsert({ where: { conversationId_userId: { conversationId: convo.id, userId: input.studentId } }, create: { conversationId: convo.id, userId: input.studentId }, update: {} });
-      await tx.notification.create({ data: { userId: input.studentId, type: "CLASS", titleFa: `شما در کلاس ${cls.code} ثبت‌نام شدید`, titleEn: `You were enrolled in class ${cls.code}`, bodyFa: `دورهٔ «${cls.course.titleFa}» به کلاس‌های شما افزوده شد.`, bodyEn: `“${cls.course.titleEn}” has been added to your classes.`, link: "/student/classes" } });
-      return { enrollment: row, missingPrereqs };
-    });
-    await audit({ actorId: user!.id, actorRole: user!.role, action: "ENROLLMENT_CREATED", entityType: "Enrollment", entityId: enrollment.id, metadata: { classId: cls.id, studentId: input.studentId, exception: Boolean(input.exceptionNote), missingPrereqs }, ip });
-    return json({ enrollment, missingPrereqs }, 201);
+    const result=await prisma.$transaction(async tx=>{
+      await guardRequest(tx,input.studentId,cls.courseId,false);
+      if(!input.installmentReason){
+        await reserveSeat(tx,cls,input.studentId,input.exceptionNote);
+        throw new ApiError(409,"REASON_REQUIRED");
+      }
+      const {languageCode,levelCode,ageGroup,format}=cls.course;
+      const request=await tx.registrationRequest.create({data:{studentId:input.studentId,courseId:cls.courseId,classId:cls.id,languageCode,levelCode,ageGroup,format}});
+      const issued=await decide(tx,request.id,{action:"INVOICE",amountRial:input.amountRial,exceptionNote:input.exceptionNote},user!.id,ip);
+      if(!issued?.invoiceId)throw new ApiError(409,"INVOICE_REQUIRED");
+      const confirmed=await settleRequest(tx,issued.invoiceId,user!.id,ip,input.installmentReason);
+      if(!confirmed)throw new ApiError(409,"INVOICE_REQUIRED");
+      return confirmed;
+    },{timeout:30000});
+    return json(result,201);
   },
 });
 

@@ -13,6 +13,7 @@ export type Field = {
   source?: string;
   optional?: boolean;
   defaultChecked?: boolean;
+  courseFilter?: string;
   sourceKey?: string;
   itemKey?: string;
 };
@@ -148,7 +149,7 @@ export function Editor({
       {command.fields.map((f) => {
         const raw = String(row[f.key] ?? "");
         const options = f.source
-          ? rows(data[f.source]).map((r) => [String(r.id), display(r, locale)])
+          ? rows(data[f.source]).filter(r=>!f.courseFilter||r.courseId===f.courseFilter).map((r) => [String(r.id), display(r, locale)])
           : f.choices?.map((v) => [v, t(v)]);
         if (f.type === "checks") {
           const stored = f.sourceKey && Array.isArray(row[f.sourceKey]) ? (row[f.sourceKey] as Row[]) : Array.isArray(row[f.key]) ? (row[f.key] as unknown[]) : [];

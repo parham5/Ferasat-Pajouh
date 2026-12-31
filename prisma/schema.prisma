@@ -69,6 +69,10 @@ enum RegistrationStatus {
   APPROVED
   REJECTED
   ENROLLED
+  COORDINATION
+  AWAITING_PAYMENT
+  CONFIRMED
+  CANCELLED
 }
 
 enum ServiceRequestStatus {
@@ -621,6 +625,10 @@ model Enrollment {
 }
 
 model RegistrationRequest {
+  invoiceId String? @unique
+  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  exceptionNote String?
+  installmentReason String?
   id           String             @id @default(cuid())
   studentId    String
   courseId     String?
@@ -1108,6 +1116,7 @@ model ProgressionRecord {
 }
 
 model Invoice {
+  registration RegistrationRequest?
   id            String        @id @default(cuid())
   number        String        @unique
   studentId     String

@@ -71,7 +71,7 @@ export function AdminAcademic({ locale }: Props) {
       groups={[
         group("classes", ["code", "course", "teacher", "capacity", "status"], action("newRecord", "classes", cls), (r) => [
           action("edit", "classes/" + r.id, cls, "patch"),
-          action("enroll", "classes/" + r.id + "/enrollments", [reference("studentId", "students"), field("exceptionNote", "textarea", true)]),
+          action("enrollInstallment", "classes/" + r.id + "/enrollments", [reference("studentId", "students"), field("amountRial","number",true), field("installmentReason","textarea"), field("exceptionNote", "textarea", true)]),
           {
             ...action("schedule", "classes/" + r.id + "/auto-schedule", [
               field("startDate", "date"),

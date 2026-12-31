@@ -18,20 +18,19 @@ export function AdminRequests({ locale }: Props) {
       path="requests"
       exportKind="leads"
       groups={[
-        group("registrations", ["student", "course", "status", "adminNote"], undefined, (r) =>
-          r.status === "PENDING"
-            ? [
-                {
-                  ...action("approve", "requests/registration/" + r.id + "/decide", [reference("classId", "classes"), field("exceptionNote", "textarea", true), field("createInvoice", "checkbox", true), field("amountRial", "number", true), note]),
-                  payload: (v) => ({ ...v, action: "APPROVE" }),
-                },
-                {
-                  ...action("reject", "requests/registration/" + r.id + "/decide", [note]),
-                  payload: (v) => ({ ...v, action: "REJECT" }),
-                },
-              ]
-            : [],
-        ),
+        group("registrations", ["student","course","class","preferredDay","note","status","invoice","adminNote"], undefined, (r) => {
+          const path="requests/registration/"+r.id+"/decide";
+          const classField={...reference("classId","classes"),courseFilter:String(r.courseId)};
+          if(r.status==="AWAITING_PAYMENT")return [
+            {...action("enrollInstallment",path,[field("installmentReason","textarea")]),payload:v=>({...v,action:"INSTALLMENT"})}
+          ];
+          if(r.status!=="PENDING" && r.status!=="COORDINATION")return [];
+          return [
+            {...action("coordinate",path,[{...classField,optional:true},note]),payload:v=>({...v,action:"COORDINATE"})},
+            {...action("createInvoice",path,[classField,field("amountRial","number",true),field("exceptionNote","textarea",true),note]),payload:v=>({...v,action:"INVOICE"})},
+            {...action("reject",path,[note]),payload:v=>({...v,action:"REJECT"})},
+          ];
+        }),
         group("services", ["student", "kind", "details", "status", "adminNote"], undefined, (r) => r.status === "PENDING" ? [action("edit", "requests/service/" + r.id + "/decide", [choice("action", "APPROVE", "REJECT", "COMPLETE"), note])] : r.status === "APPROVED" ? [action("edit", "requests/service/" + r.id + "/decide", [choice("action", "COMPLETE"), note])] : []),
         lead("consultations", ["fullName", "mobile", "message", "status", "adminNote"]),
         lead("contacts", ["fullName", "mobile", "email", "subject", "message", "status"]),

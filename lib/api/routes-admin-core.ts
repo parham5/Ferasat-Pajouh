@@ -1,4 +1,4 @@
-import { reserveSeat } from "./enrollment";
+import { decide, decision, openRequests } from "./registration";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -25,7 +25,7 @@ route("GET", "admin/summary", {
       prisma.user.count({ where: { role: "STUDENT" } }),
       prisma.user.count({ where: { role: "TEACHER" } }),
       prisma.classGroup.count({ where: { status: "ACTIVE" } }),
-      prisma.registrationRequest.count({ where: { status: "PENDING" } }),
+      prisma.registrationRequest.count({ where: { status: {in:openRequests} } }),
       prisma.serviceRequest.count({ where: { status: "PENDING" } }),
       prisma.consultationRequest.count({ where: { status: "NEW" } }),
       prisma.placementAppointment.count({ where: { status: "NEW" } }),
@@ -86,9 +86,9 @@ route("GET", "admin/requests", {
   handler: async ({ query }) => {
     const status = query.get("status");
     const leadFilter: Record<string, string> = status && ["NEW", "CONTACTED", "SCHEDULED", "DONE", "CLOSED"].includes(status) ? { status } : {};
-    const reqStatus: Record<string, string> = status && ["PENDING", "APPROVED", "REJECTED", "ENROLLED"].includes(status) ? { status } : {};
+    const reqStatus: Record<string, string> = status && [...openRequests, "CONFIRMED","CANCELLED","APPROVED","REJECTED","ENROLLED"].includes(status) ? { status } : {};
     const [registrations, services, consultations, contacts, appointments, placements, classes, courses] = await Promise.all([
-      prisma.registrationRequest.findMany({ where: reqStatus, orderBy: { createdAt: "desc" }, take: 200, include: { student: { select: { id: true, firstName: true, lastName: true, mobile: true } }, course: { select: { titleFa: true, titleEn: true } } } }),
+      prisma.registrationRequest.findMany({ where: reqStatus, orderBy: { createdAt: "desc" }, take: 200, include: { invoice:{select:{number:true,status:true}}, student: { select: { id: true, firstName: true, lastName: true, mobile: true } }, course: { select: { titleFa: true, titleEn: true } } } }),
       prisma.serviceRequest.findMany({ where: { ...(status && ["PENDING", "APPROVED", "REJECTED", "DONE"].includes(status) ? { status: status as "PENDING" | "APPROVED" | "REJECTED" | "DONE" } : {}) }, orderBy: { createdAt: "desc" }, take: 200, include: { student: { select: { id: true, firstName: true, lastName: true, mobile: true } } } }),
       prisma.consultationRequest.findMany({ where: leadFilter, orderBy: { createdAt: "desc" }, take: 200 }),
       prisma.contactMessage.findMany({ where: leadFilter, orderBy: { createdAt: "desc" }, take: 200 }),
@@ -98,7 +98,7 @@ route("GET", "admin/requests", {
       prisma.course.findMany({ select: { id: true, titleFa: true, titleEn: true, levelCode: true, languageCode: true, format: true } }),
     ]);
     const classRows = classes.map((c) => ({ ...c, seatsLeft: Math.max(0, c.capacity - c._count.enrollments) }));
-    return json({ registrations, services, consultations, contacts, appointments, placements, classes: classRows, courses });
+    return json({ registrations:registrations.map(r=>({...r,class:classes.find(c=>c.id===r.classId)?.code,invoice:r.invoice?.number})), services, consultations, contacts, appointments, placements, classes: classRows, courses });
   },
 });
 
@@ -126,66 +126,8 @@ route("PATCH", "admin/leads/:type/:id", {
 route("POST", "admin/requests/registration/:id/decide", {
   auth: [...adminOnly],
   handler: async ({ user, params, body, ip }) => {
-    const input = parseWith(
-      z.object({
-        action: z.enum(["APPROVE", "REJECT"]),
-        classId: z.string().min(1).max(60).optional().or(z.literal("")),
-        adminNote: z.string().trim().max(1000).optional().or(z.literal("")),
-        createInvoice: z.boolean().optional().default(false),
-        amountRial: z.number().int().min(0).max(2147483647).optional(),
-        exceptionNote: z.string().trim().max(600).optional(),
-      }),
-      body,
-    );
-    const request = await prisma.registrationRequest.findUnique({ where: { id: params.id } });
-    if (!request) throw new ApiError(404, "REQUEST_NOT_FOUND");
-    if (request.status !== "PENDING") throw new ApiError(409, "REQUEST_ALREADY_HANDLED");
-    if (input.action === "REJECT") {
-      const decision = await prisma.registrationRequest.updateMany({ where: { id: request.id, status: "PENDING" }, data: { status: "REJECTED", adminNote: input.adminNote || null, handledBy: user!.id, handledAt: new Date() } });
-      if (!decision.count) throw new ApiError(409, "REQUEST_ALREADY_HANDLED");
-      const updated = await prisma.registrationRequest.findUniqueOrThrow({where:{id:request.id}});
-      await prisma.notification.create({ data: { userId: request.studentId, type: "SYSTEM", titleFa: "درخواست ثبت‌نام شما بررسی شد", titleEn: "Your registration request was reviewed", bodyFa: input.adminNote ? `درخواست ثبت‌نام پذیرفته نشد: ${input.adminNote}` : "درخواست ثبت‌نام شما در حال حاضر قابل تأیید نیست. برای راهنمایی با آموزشگاه تماس بگیرید.", bodyEn: input.adminNote ? `Registration request not approved: ${input.adminNote}` : "Your registration request could not be approved right now. Contact the academy for guidance.", link: "/student/requests" } });
-      await audit({ actorId: user!.id, actorRole: user!.role, action: "REGISTRATION_REJECTED", entityType: "RegistrationRequest", entityId: request.id, ip });
-      return json({ request: updated });
-    }
-    const classId = input.classId || request.classId;
-    if (!classId) throw new ApiError(400, "CLASS_REQUIRED");
-    const cls = await prisma.classGroup.findUnique({ where: { id: classId }, include: { course: true, _count: { select: { enrollments: { where: { status: "ACTIVE" } } } } } });
-    if (!cls) throw new ApiError(404, "CLASS_NOT_FOUND");
-    if (!["PLANNED", "ACTIVE"].includes(cls.status)) throw new ApiError(409, "CLASS_NOT_OPEN");
-    if (cls.course.levelCode !== request.levelCode || cls.course.languageCode !== request.languageCode || (request.courseId && cls.courseId !== request.courseId)) throw new ApiError(400, "CLASS_LEVEL_MISMATCH");
-    const amount = input.createInvoice ? (input.amountRial ?? cls.course.tuitionRial ?? 0) : 0;
-    if (input.createInvoice && amount <= 0) throw new ApiError(400, "AMOUNT_REQUIRED");
-    const result = await prisma.$transaction(async (tx) => {
-      const claim = await tx.registrationRequest.updateMany({where:{id:request.id,status:"PENDING"},data:{status:"APPROVED"}});
-      if (!claim.count) throw new ApiError(409, "REQUEST_ALREADY_HANDLED");
-      const { existing, missingPrereqs } = await reserveSeat(tx, cls, request.studentId, input.exceptionNote);
-      const enrollment = existing
-        ? await tx.enrollment.update({ where: { id: existing.id }, data: { status: "ACTIVE", enrolledAt: new Date(), completedAt: null, exceptionNote: input.exceptionNote || null } })
-        : await tx.enrollment.create({ data: { studentId: request.studentId, classId, exceptionNote: input.exceptionNote || null, status: "ACTIVE" } });
-      const updated = await tx.registrationRequest.update({ where: { id: request.id }, data: { status: "APPROVED", classId, adminNote: input.adminNote || null, handledBy: user!.id, handledAt: new Date() } });
-      // Keep the class group conversation membership in sync.
-      let conversation = await tx.conversation.findUnique({ where: { classId } });
-      if (!conversation) {
-        conversation = await tx.conversation.create({ data: { type: "GROUP", classId, title: `${cls.course.titleEn} — ${cls.code}`, participants: { create: [{ userId: cls.teacherId }] } } });
-      }
-      await tx.conversationParticipant.upsert({
-        where: { conversationId_userId: { conversationId: conversation.id, userId: request.studentId } },
-        create: { conversationId: conversation.id, userId: request.studentId },
-        update: {},
-      });
-      await tx.notification.create({ data: { userId: request.studentId, type: "CLASS", titleFa: `ثبت‌نام شما در «${cls.course.titleFa}» تأیید شد`, titleEn: `Enrollment confirmed for “${cls.course.titleEn}”`, bodyFa: `کلاس ${cls.code} به فهرست کلاس‌های شما افزوده شد.`, bodyEn: `Class ${cls.code} has been added to your classes.`, link: "/student/classes" } });
-      let invoiceId: string | null = null;
-      if (input.createInvoice) {
-        const { createInvoice } = await import("@/lib/services/finance");
-        const inv = await createInvoice(tx, { studentId: request.studentId, title: `شهریه ${cls.course.titleFa}`, amount, dueDate: new Date(Date.now() + 7 * 86400000), termId: cls.termId, enrollmentId: enrollment.id, createdBy: user!.id });
-        invoiceId = inv.invoice.id;
-        await tx.notification.create({ data: { userId: request.studentId, type: "FINANCE", titleFa: "صورتحساب شهریه صادر شد", titleEn: "Tuition invoice issued", bodyFa: `مبلغ ${amount.toLocaleString("fa-IR")} ریال، سررسید هفت روز آینده.`, bodyEn: `${amount.toLocaleString("en-US")} Rial due within seven days.`, link: "/student/finance" } });
-      }
-      await tx.auditLog.create({ data: { actorId: user!.id, actorRole: user!.role, action: "REGISTRATION_APPROVED", entityType: "RegistrationRequest", entityId: request.id, metadata: { classId, invoiceId, missingPrereqs, exception: Boolean(input.exceptionNote) }, ip } });
-      return { enrollment, request: updated, invoiceId };
-    });
-    return json(result);
+    const input = parseWith(decision, body);
+    return json(await prisma.$transaction(tx => decide(tx,params.id,input,user!.id,ip), {timeout:30000}));
   },
 });
 

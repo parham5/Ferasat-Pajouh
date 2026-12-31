@@ -1,5 +1,6 @@
 "use client";
 
+import { registrationCopy } from "@/content/copy";
 import { useCallback, useEffect, useState } from "react";
 
 export class ApiClientError extends Error {
@@ -118,6 +119,7 @@ export function errorMessage(error: unknown, locale: string): string {
     ACCOUNT_PENDING: ["این حساب هنوز فعال نشده است.", "This account is not active yet."],
     ALREADY_EXISTS: ["این مورد از قبل ثبت شده است.", "This item already exists."],
     CLASS_FULL: ["ظرفیت کلاس پر است.", "The class is full."],
+    DUPLICATE_REGISTRATION: [registrationCopy.duplicate.fa,registrationCopy.duplicate.en],
     ALREADY_ENROLLED: ["زبان‌آموز از قبل در این کلاس ثبت‌نام شده است.", "The student is already enrolled in this class."],
     CLASS_LEVEL_MISMATCH: ["کلاس با دورهٔ درخواستی مطابقت ندارد.", "This class does not match the requested course."],
     PREREQUISITE_NOT_MET: ["پیش‌نیازهای دوره کامل نشده است.", "Course prerequisites are not met."],

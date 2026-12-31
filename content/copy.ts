@@ -581,6 +581,14 @@ const adminTerms: Record<string, [string,string]> = {
  "exceptionPass": ["قبول استثنایی", "Exception pass"],
  "meetingUrl": ["پیوند کلاس آنلاین", "Online classroom URL"],
  "cancelInvoice": ["لغو صورتحساب", "Cancel invoice"],
+ "coordinate": ["هماهنگی کلاس", "Coordinate class"],
+ "preferredDay": ["زمان پیشنهادی", "Preferred time"],
+ "invoice": ["صورتحساب", "Invoice"],
+ "installmentReason": ["دلیل تأیید و برنامهٔ اقساط (الزامی)", "Approval reason and installment schedule (required)"],
+ "enrollInstallment": ["تأیید ثبت‌نام اقساطی", "Approve installment enrollment"],
+ "COORDINATION": ["در انتظار هماهنگی", "Awaiting coordination"],
+ "AWAITING_PAYMENT": ["در انتظار پرداخت", "Awaiting payment"],
+ "CONFIRMED": ["ثبت‌نام قطعی", "Confirmed"],
  "createInvoice": ["صدور صورتحساب شهریه", "Issue tuition invoice"],
  "amountRial": ["مبلغ به ریال (پیش‌فرض شهریهٔ دوره)", "Amount in rials (defaults to course tuition)"],
  "exceptionNote": ["یادداشت استثنا", "Exception note"],
@@ -634,3 +642,22 @@ export const transcriptCopy = {
 
 export const copySelection = { fa: "کپی خلاصهٔ انتخاب", en: "Copy selection" };
 export const dashboardStudentCount = { fa: "تعداد زبان‌آموزان", en: "Total students" };
+
+export const registrationCopy = {
+  desk: { fa: "ادامه و درخواست ثبت‌نام", en: "Continue to registration" },
+  saved: { fa: "انتخاب‌های میز من", en: "From my desk" },
+  unavailable: { fa: "فعلاً برای ثبت‌نام ارائه نشده است", en: "Not currently offered" },
+  choose: { fa: "انتخاب برای درخواست", en: "Select for registration" },
+  next: { fa: "برای هر دوره یک درخواست بفرستید و برای هماهنگی با آموزشگاه تماس بگیرید. پس از تسویه یا تأیید پرداخت اقساطی، کلاس فعال می‌شود.", en: "Send one request per course and contact the academy to coordinate. Classes activate after settlement or approval of an installment plan." },
+  duplicate: { fa: "برای این دوره درخواست باز دارید.", en: "You already have an open request for this course." },
+  active: { fa: "در این دوره ثبت‌نام شده‌اید.", en: "You are already enrolled in this course." },
+  finance: {fa:"مشاهدهٔ صورتحساب‌ها",en:"View invoices"},
+  states: {
+    PENDING:{fa:"در انتظار بررسی ثبت‌نام",en:"Registration pending review"},
+    COORDINATION:{fa:"در انتظار هماهنگی",en:"Awaiting coordination"},
+    AWAITING_PAYMENT:{fa:"در انتظار پرداخت",en:"Awaiting payment"},
+    CONFIRMED:{fa:"ثبت‌نام قطعی",en:"Enrollment confirmed"},
+    REJECTED:{fa:"درخواست رد شد",en:"Registration rejected"},
+    CANCELLED:{fa:"درخواست لغو شد",en:"Registration cancelled"},
+  },
+};

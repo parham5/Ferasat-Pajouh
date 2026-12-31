@@ -6,6 +6,15 @@ import { SITE } from "@/lib/content/site";
 import { apiPost, fieldErrors } from "@/lib/client/api";
 import { Field, Flash, Icon, Notice, useFlash } from "@/components/ui/kit";
 
+function useRequestReturn() {
+  const [suffix,setSuffix]=useState("");
+  useEffect(()=>{
+    const next=new URLSearchParams(location.search).get("next");
+    if(next==="/student/requests" || next==="/en/student/requests")setSuffix("?next="+encodeURIComponent(next));
+  },[]);
+  return suffix;
+}
+
 function portalTarget(locale: Locale, home: string) {
   const prefix = locale === "en" ? "/en" : "";
   const next = new URLSearchParams(location.search).get("next")?.replace(/^\/(en|fa)(?=\/)/, "");
@@ -44,6 +53,7 @@ function PortalRedirect({ to, locale }: { to: string | null; locale: Locale }) {
 }
 
 export function LoginForm({ locale }: { locale: Locale }) {
+  const suffix=useRequestReturn();
   const t = SITE[locale];
 
   const [busy, setBusy] = useState(false);
@@ -97,7 +107,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
         </a>
         <span className="muted">
           {t.auth.noAccount}{" "}
-          <a className="link" href={`${locale === "en" ? "/en" : ""}/register`}>
+          <a className="link" href={`${locale === "en" ? "/en" : ""}/register${suffix}`}>
             {t.auth.registerLink}
           </a>
         </span>
@@ -107,6 +117,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
 }
 
 export function RegisterForm({ locale }: { locale: Locale }) {
+  const suffix=useRequestReturn();
   const t = SITE[locale];
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -208,7 +219,7 @@ export function RegisterForm({ locale }: { locale: Locale }) {
       </button>
       <p className="text-center text-sm muted">
         {t.auth.haveAccount}{" "}
-        <a className="link" href={`${prefix}/login`}>
+        <a className="link" href={`${prefix}/login${suffix}`}>
           {t.auth.loginLink}
         </a>
       </p>

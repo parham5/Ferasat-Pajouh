@@ -51,7 +51,7 @@ export function makeReceiptNumber(now = new Date()) {
 
 type Tx = Prisma.TransactionClient;
 
-async function lockInvoice(tx: Tx, invoiceId: string) {
+export async function lockInvoice(tx: Tx, invoiceId: string) {
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Invoice" WHERE "id" = ${invoiceId} FOR UPDATE`;
   if (rows.length === 0) throw new FinanceError(404, "INVOICE_NOT_FOUND");
 }
@@ -158,12 +158,13 @@ export async function recordPayment(input: {
       },
     });
     const updated = await recalcInvoice(tx, invoice.id);
+    if(updated.status==="PAID") await (await import("@/lib/api/registration")).settleRequest(tx,invoice.id,input.actorId,input.ip);
     await tx.auditLog.create({
       data: { actorId: input.actorId, ip: input.ip, actorRole: "ADMIN", action: "FINANCE_PAYMENT_RECORDED", entityType: "Payment", entityId: payment.id, metadata: { invoiceId: invoice.id, amount: input.amount, method: input.method } },
     });
     await tx.notification.create({ data: { userId: payment.studentId, type: "FINANCE", titleFa: "پرداخت شما ثبت شد", titleEn: "Payment recorded", bodyFa: `مبلغ ${input.amount.toLocaleString("fa-IR")} ریال — رسید ${payment.receiptNumber}`, bodyEn: `${input.amount.toLocaleString("en-US")} Rial — receipt ${payment.receiptNumber}`, link: "/student/finance" } });
     return { payment, duplicate: false, ...updated };
-  });
+  }, {timeout:30000});
 }
 
 export async function reversePayment(input: { paymentId: string; reason: string; actorId: string; ip?: string }) {
@@ -183,7 +184,7 @@ export async function reversePayment(input: { paymentId: string; reason: string;
       data: { actorId: input.actorId, ip: input.ip, actorRole: "ADMIN", action: "FINANCE_PAYMENT_REVERSED", entityType: "Payment", entityId: payment.id, metadata: { reason: input.reason, amount: payment.amount } },
     });
     return { payment: reversed, ...updated };
-  });
+  }, {timeout:30000});
 }
 
 export async function addAdjustment(input: { invoiceId: string; amount: number; reason: string; actorId: string; ip?: string }) {
@@ -198,11 +199,12 @@ export async function addAdjustment(input: { invoiceId: string; amount: number; 
     if (state.net + input.amount < state.paid) throw new FinanceError(409, "ADJUSTMENT_BELOW_PAID");
     await tx.financialAdjustment.create({ data: { invoiceId: invoice.id, amount: input.amount, reason: input.reason.trim(), createdById: input.actorId } });
     const updated = await recalcInvoice(tx, invoice.id);
+    if(updated.status==="PAID") await (await import("@/lib/api/registration")).settleRequest(tx,invoice.id,input.actorId,input.ip);
     await tx.auditLog.create({
       data: { actorId: input.actorId, ip: input.ip, actorRole: "ADMIN", action: "FINANCE_ADJUSTMENT", entityType: "Invoice", entityId: invoice.id, metadata: { amount: input.amount, reason: input.reason } },
     });
     return updated;
-  });
+  }, {timeout:30000});
 }
 
 export async function cancelInvoice(input: { invoiceId: string; actorId: string; ip?: string; reason?: string }) {
@@ -210,9 +212,11 @@ export async function cancelInvoice(input: { invoiceId: string; actorId: string;
     await lockInvoice(tx, input.invoiceId);
     const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: input.invoiceId }, include: { payments: true, adjustments: true } });
     if (invoice.status === "CANCELLED") return invoice;
+    if (await tx.registrationRequest.findFirst({where:{invoiceId:invoice.id,status:"CONFIRMED"}}))throw new FinanceError(409,"REQUEST_ALREADY_HANDLED");
     if (computeInvoiceState(invoice).paid > 0) throw new FinanceError(409, "INVOICE_HAS_PAYMENTS");
     const updated = await tx.invoice.update({ where: { id: invoice.id }, data: { status: "CANCELLED", notes: [invoice.notes, input.reason].filter(Boolean).join("\n") || null } });
     await tx.auditLog.create({ data: { actorId: input.actorId, ip: input.ip, actorRole: "ADMIN", action: "FINANCE_INVOICE_CANCELLED", metadata: { reason: input.reason || null }, entityType: "Invoice", entityId: invoice.id } });
+    await (await import("@/lib/api/registration")).settleRequest(tx,invoice.id,input.actorId,input.ip);
     return updated;
-  });
+  }, {timeout:30000});
 }

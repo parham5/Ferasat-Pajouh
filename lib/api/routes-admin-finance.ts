@@ -76,8 +76,9 @@ route("POST", "admin/invoices/:id/discount", {
       const result = await prisma.$transaction(async (tx) => {
         const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: params.id } });
         const updated = await applyDiscountToInvoice(tx, invoice.id, input.code, invoice.studentId);
+        if(updated.status==="PAID") await (await import("./registration")).settleRequest(tx,invoice.id,user!.id,ip);
         return { invoice: updated };
-      });
+      },{timeout:30000});
       await audit({ actorId: user!.id, actorRole: user!.role, action: "FINANCE_DISCOUNT_APPLIED", entityType: "Invoice", entityId: params.id, metadata: { code: input.code.toUpperCase() }, ip });
       return json(result);
     } catch (error) {

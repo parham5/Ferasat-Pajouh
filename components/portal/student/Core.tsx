@@ -1,7 +1,10 @@
 "use client";
 
+import { registrationCopy as flow, COPY } from "@/content/copy";
+import { courseFromId } from "@/content/courses";
+import { useDesk } from "@/lib/desk";
 import { isMeetingLink } from "@/lib/meeting";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Locale } from "@/content/levels";
 import { apiDelete, apiPatch, apiPost, useApi } from "@/lib/client/api";
 import { Icon, Empty, StatusBadge } from "@/components/ui/kit";
@@ -315,6 +318,8 @@ export function StudentRequests({ locale }: { locale: Locale }) {
   const T = (fa: string, en: string) => (locale === "fa" ? fa : en);
   const q = useApi<Rec>("student/requests");
   const classesQ = useApi<Rec>("student/classes");
+  const desk=useDesk();
+  useEffect(()=>{useDesk.getState().load()},[]);
   const regAct = useAct();
   const svcAct = useAct();
   const listAct = useAct();
@@ -325,6 +330,10 @@ export function StudentRequests({ locale }: { locale: Locale }) {
   const enrollments: Rec[] = classesQ.data?.enrollments ?? [];
   const myClasses = enrollments.filter((e) => e.status === "ACTIVE" || e.status === "COMPLETED").map((e) => ({ id: e.classId, label: `${e.class?.code} — ${locale === "fa" ? e.class?.course?.titleFa : e.class?.course?.titleEn}` }));
 
+  const saved=desk.courses.map(courseFromId).filter(c=>c!==null);
+  const t=COPY[locale];
+  const open=(id:string)=>q.data?.registrations?.find((r:Rec)=>r.courseId===id && ["PENDING","COORDINATION","AWAITING_PAYMENT"].includes(r.status));
+  const active=(id:string)=>enrollments.some(e=>e.status==="ACTIVE" && e.class?.courseId===id);
   const submitReg = async (e: FormEvent) => {
     e.preventDefault();
     if (!reg.courseId) return;
@@ -366,6 +375,22 @@ export function StudentRequests({ locale }: { locale: Locale }) {
         <div>
           <div className="mb-3"><FlashBar act={listAct} locale={locale} /></div>
           <div className="mb-3"><FlashBar act={startAct} locale={locale} /></div>
+          {saved.length>0 && <div className="mb-5"><Panel title={flow.saved[locale]} lead={flow.next[locale]}>
+            <ul className="divide-y divide-current/10">
+              {saved.map(item=>{
+                const match=d.courses.find((c:Rec)=>c.languageCode===item.language && c.levelCode===item.level && c.ageGroup===(item.age==="teens"?"TEENAGERS":item.age.toUpperCase()) && c.format===item.format.toUpperCase());
+                const pending=match && open(match.id);
+                return <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <span>{t.languages[item.language]} <bdi>{item.level}</bdi> · {t.ages[item.age].name} · {t.formats[item.format].name}</span>
+                  {!match?<span className="muted text-sm">{flow.unavailable[locale]}</span>:pending?<span>{flow.states[pending.status as keyof typeof flow.states][locale]}</span>:active(match.id)?<span>{flow.active[locale]}</span>:
+                    <button type="button" className="btn btn-sm btn-outline" onClick={()=>{
+                      setReg({...reg,courseId:match.id,classId:""});
+                      document.getElementById("reg-course")?.focus();
+                    }}>{flow.choose[locale]}</button>}
+                </li>
+              })}
+            </ul>
+          </Panel></div>}
           <div className="grid gap-5 lg:grid-cols-2">
             <Panel title={T("درخواست ثبت‌نام در دوره", "Request course registration")} lead={T("آموزشگاه درخواست شما را بررسی و کلاس مناسب را تعیین می‌کند.", "The academy reviews your request and assigns a suitable class.")}>
               <FlashBar act={regAct} locale={locale} />
@@ -375,7 +400,7 @@ export function StudentRequests({ locale }: { locale: Locale }) {
                   <select id="reg-course" className="select" required value={reg.courseId} onChange={(e) => setReg({ ...reg, courseId: e.target.value, classId: "" })}>
                     <option value="">{T("انتخاب کنید…", "Select…")}</option>
                     {(d.courses ?? []).map((c: Rec) => (
-                      <option key={c.id} value={c.id}>{locale === "fa" ? c.titleFa : c.titleEn} ({c.languageCode === "en" ? "EN" : "TR"} · {c.levelCode})</option>
+                      <option key={c.id} disabled={Boolean(open(c.id))||active(c.id)} value={c.id}>{locale === "fa" ? c.titleFa : c.titleEn} ({c.languageCode === "en" ? "EN" : "TR"} · {c.levelCode})</option>
                     ))}
                   </select>
                 </div>
@@ -396,7 +421,7 @@ export function StudentRequests({ locale }: { locale: Locale }) {
                   <label className="label" htmlFor="reg-note">{T("توضیحات (اختیاری)", "Notes (optional)")}</label>
                   <textarea id="reg-note" className="textarea" maxLength={800} value={reg.note} onChange={(e) => setReg({ ...reg, note: e.target.value })} />
                 </div>
-                <button type="submit" className="btn" disabled={regAct.busy}>{T("ثبت درخواست ثبت‌نام", "Submit registration request")}</button>
+                <button type="submit" className="btn" disabled={regAct.busy || Boolean(open(reg.courseId)) || active(reg.courseId)}>{T("ثبت درخواست ثبت‌نام", "Submit registration request")}</button>
               </form>
             </Panel>
 
@@ -443,10 +468,12 @@ export function StudentRequests({ locale }: { locale: Locale }) {
                     {d.registrations.map((r: Rec) => (
                       <tr key={r.id}>
                         <td>{locale === "fa" ? r.course?.titleFa : r.course?.titleEn}</td>
-                        <td><StatusBadge status={r.status} locale={locale} /></td>
+                        <td>{flow.states[r.status as keyof typeof flow.states]?.[locale] ?? <StatusBadge status={r.status} locale={locale} />}
+                          {r.invoice && <a className="link block" href={portalHref(locale,"STUDENT","finance")}>{flow.finance[locale]} · <bdi>{r.invoice.number}</bdi></a>}
+                        </td>
                         <td>{dateText(r.createdAt, locale)}</td>
-                        <td>{r.adminNote ?? "—"}</td>
-                        <td>{r.status === "PENDING" && <button type="button" className="btn btn-sm btn-outline" disabled={listAct.busy} onClick={() => cancelReg(r.id)}>{T("لغو", "Cancel")}</button>}</td>
+                        <td>{d.classes?.find((c:Rec)=>c.id===r.classId)?.code} {r.adminNote ?? "—"}</td>
+                        <td>{["PENDING","COORDINATION"].includes(r.status) && <button type="button" className="btn btn-sm btn-outline" disabled={listAct.busy} onClick={() => cancelReg(r.id)}>{T("لغو", "Cancel")}</button>}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -73,7 +73,7 @@ test("admin manages prerequisites, reference levels and course completion", asyn
   expect((await blocked.json()).error).toBe("PREREQUISITE_NOT_MET");
   const enrollment = await post("admin/classes/" + classCreated.class.id + "/enrollments", {
     studentId,
-    exceptionNote: "Approved demonstration placement",
+    amountRial: 250000, installmentReason: "Two agreed demonstration payments", exceptionNote: "Approved demonstration placement",
   });
   await post("admin/enrollments/" + enrollment.enrollment.id + "/complete", {
     finalGrade: 85,

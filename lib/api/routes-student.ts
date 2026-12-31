@@ -1,3 +1,4 @@
+import { announce, guardRequest } from "./registration";
 import { conversationMessages, sendConversationMessage } from "@/lib/api/messaging";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -288,7 +289,7 @@ route("GET", "student/requests", {
   auth: [...studentOnly],
   handler: async ({ user }) => {
     const [registrations, service] = await Promise.all([
-      prisma.registrationRequest.findMany({ where: { studentId: user!.id }, include: { course: { select: { titleFa: true, titleEn: true } } }, orderBy: { createdAt: "desc" } }),
+      prisma.registrationRequest.findMany({ where: { studentId: user!.id }, omit:{exceptionNote:true, installmentReason:true}, include: { invoice:{select:{number:true,status:true}}, course: { select: { titleFa: true, titleEn: true } } }, orderBy: { createdAt: "desc" } }),
       prisma.serviceRequest.findMany({ where: { studentId: user!.id }, orderBy: { createdAt: "desc" } }),
     ]);
     const courses = await prisma.course.findMany({ where: { isPublished: true }, select: { id: true, titleFa: true, titleEn: true, languageCode: true, levelCode: true, ageGroup: true, format: true }, orderBy: [{ languageCode: "asc" }, { levelCode: "asc" }] });
@@ -314,22 +315,16 @@ route("POST", "student/requests/registration", {
     const course = await prisma.course.findFirst({ where: { id: input.courseId, isPublished: true } });
     if (!course) throw new ApiError(404, "COURSE_NOT_FOUND");
     if (input.classId && !(await prisma.classGroup.findFirst({ where: { id: input.classId, courseId: course.id, status: { in: ["PLANNED", "ACTIVE"] } }, select: { id: true } }))) throw new ApiError(400, "CLASS_LEVEL_MISMATCH");
-    const pending = await prisma.registrationRequest.count({ where: { studentId: user!.id, status: "PENDING" } });
-    if (pending >= 5) throw new ApiError(409, "TOO_MANY_PENDING_REQUESTS");
-    const row = await prisma.registrationRequest.create({
-      data: {
-        studentId: user!.id,
-        courseId: course.id,
-        classId: input.classId || null,
-        languageCode: course.languageCode,
-        levelCode: course.levelCode,
-        ageGroup: course.ageGroup,
-        format: course.format,
-        preferredDay: input.preferredDay || null,
-        note: input.note || null,
-      },
-    });
-    await audit({ actorId: user!.id, actorRole: user!.role, action: "REGISTRATION_REQUEST_CREATED", entityType: "RegistrationRequest", entityId: row.id, ip });
+    const row = await prisma.$transaction(async tx=>{
+      await guardRequest(tx,user!.id,course.id);
+      const created=await tx.registrationRequest.create({data:{
+        studentId:user!.id, courseId:course.id, classId:input.classId||null,
+        languageCode:course.languageCode, levelCode:course.levelCode, ageGroup:course.ageGroup,
+        format:course.format, preferredDay:input.preferredDay||null, note:input.note||null,
+      }});
+      await announce(tx,created,user!.id,ip,false);
+      return created;
+    },{timeout:30000});
     return json({ request: row }, 201);
   },
 });
@@ -340,9 +335,14 @@ route("DELETE", "student/requests/registration/:id", {
     const row = await prisma.registrationRequest.findUnique({ where: { id: params.id } });
     if (!row) throw new ApiError(404, "REQUEST_NOT_FOUND");
     if (row.studentId !== user!.id) throw new ApiError(403, "FORBIDDEN");
-    if (row.status !== "PENDING") throw new ApiError(409, "REQUEST_ALREADY_HANDLED");
-    const cancelled = await prisma.registrationRequest.deleteMany({ where: { id: params.id, studentId: user!.id, status: "PENDING" } });
-    if (!cancelled.count) throw new ApiError(409, "REQUEST_ALREADY_HANDLED");
+    await prisma.$transaction(async tx=>{
+      const cancelled=await tx.registrationRequest.updateMany({
+        where:{id:row.id,studentId:user!.id,status:{in:["PENDING","COORDINATION"]},invoiceId:null},
+        data:{status:"CANCELLED",handledAt:new Date(),handledBy:user!.id}
+      });
+      if(!cancelled.count)throw new ApiError(409,"REQUEST_ALREADY_HANDLED");
+      await announce(tx,{...row,status:"CANCELLED"},user!.id,undefined,false);
+    },{timeout:30000});
     return json({ ok: true });
   },
 });
