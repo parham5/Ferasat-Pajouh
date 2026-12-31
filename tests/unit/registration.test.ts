@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { recalcInvoice } from "@/lib/services/finance";
 import type { Prisma } from "@prisma/client";
 import { decision, guardRequest, settleRequest } from "@/lib/api/registration";
 
@@ -68,5 +69,29 @@ describe("registration payment gate", () => {
 		await expect(
 			settleRequest(tx as unknown as Prisma.TransactionClient, "bill", "admin"),
 		).rejects.toMatchObject({ code: "INVOICE_MISMATCH" });
+	});
+});
+
+it("persists net receipts after discounts and reversals", async () => {
+	const update = vi.fn();
+	const invoice = {
+		amount: 1000,
+		discountAmount: 100,
+		status: "UNPAID",
+		payments: [
+			{ amount: 300, status: "COMPLETED" },
+			{ amount: 600, status: "REVERSED" },
+		],
+		adjustments: [],
+	};
+	const tx = { invoice: { findUniqueOrThrow: async () => invoice, update } };
+	const result = await recalcInvoice(
+		tx as unknown as Prisma.TransactionClient,
+		"demo",
+	);
+	expect(result.outstanding).toBe(600);
+	expect(update).toHaveBeenCalledWith({
+		where: { id: "demo" },
+		data: { status: "PARTIAL", paidAmount: 300 },
 	});
 });

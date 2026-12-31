@@ -56,13 +56,13 @@ export async function lockInvoice(tx: Tx, invoiceId: string) {
   if (rows.length === 0) throw new FinanceError(404, "INVOICE_NOT_FOUND");
 }
 
-async function recalcInvoice(tx: Tx, invoiceId: string) {
+export async function recalcInvoice(tx: Tx, invoiceId: string) {
   const invoice = await tx.invoice.findUniqueOrThrow({
     where: { id: invoiceId },
     include: { payments: { select: { amount: true, status: true } }, adjustments: { select: { amount: true } } },
   });
   const state = computeInvoiceState(invoice);
-  const updated = await tx.invoice.update({ where: { id: invoiceId }, data: { status: state.status } });
+  const updated = await tx.invoice.update({ where: { id: invoiceId }, data: { status: state.status, paidAmount: state.paid } });
   return { invoice: updated, ...state };
 }
 
